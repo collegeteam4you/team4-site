@@ -128,14 +128,35 @@
           h(
             'div',
             { className: 'library-sample-offer', ref: endRef },
-            h('span', null, 'ნაწყვეტი აქ სრულდება'),
-            h('h2', null, 'გინდა გაიგო, რა მოხდა შემდეგ?'),
-            h('p', null, `გააგრძელე სრული წიგნის კითხვა — ${item.price.toFixed(2)} ₾`),
+            h('span', null, 'აქ მთავრდება უფასო ნაწილი'),
+            h('h2', null, 'შენი ცვლილება — არა.'),
+            h(
+              'p',
+              null,
+              item.id === 'i-am-the-answer'
+                ? 'თუ ამ გვერდებში საკუთარი თავი ერთხელ მაინც დაინახე, სრულ წიგნში ნახავ რა შევცვალე გადაწყვეტილებებში, მოქმედებაში და საკუთარ თავთან დამოკიდებულებაში.'
+                : 'თუ ამ გვერდებმა ფულზე შენი აზროვნება დაგაფიქრა, სრულ წიგნში ნახავ რა გვაშორებს შესაძლებლობებს და როგორ შეიძლება ამ ჩვევების შეცვლა.'
+            ),
+            h(
+              'div',
+              { className: 'library-sample-price' },
+              item.price < 10 ? h('del', null, '10 ₾') : null,
+              h('strong', null, `${item.price.toFixed(0)} ₾`),
+              item.price < 10 ? h('small', null, '14-დღიანი სპეციალური ფასი') : null
+            ),
             h(
               'button',
-              { type: 'button', className: 'library-action library-action-primary', onClick: onContinue },
-              `გააგრძელე კითხვა — ${item.price.toFixed(2)} ₾`
-            )
+              {
+                type: 'button',
+                className: 'library-action library-action-primary',
+                onClick: () => {
+                  trackCommerceEvent('buy_cta_click', item, { source: 'sample_complete_offer' });
+                  onContinue();
+                },
+              },
+              `გავაგრძელო კითხვა — ${item.price.toFixed(0)} ₾`
+            ),
+            h('small', { className: 'library-sample-trust' }, 'ერთჯერადი გადახდა · სრული წიგნი')
           )
         )
       )
