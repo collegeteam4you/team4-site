@@ -174,6 +174,7 @@
       setMessage('');
 
       try {
+        trackCommerceEvent('form_start', item, { checkout_step: 'email' });
         const result = window.Team4Library.login({ email });
         if (!result.ok) {
           setMessage(result.message);
@@ -245,6 +246,7 @@
     const [isSubmitting, setIsSubmitting] = React.useState(false);
     const [selectedBank, setSelectedBank] = React.useState('bog');
     const [copiedField, setCopiedField] = React.useState('');
+    const bankViewTracked = React.useRef(false);
     const activeOrder =
   createdOrder ||
   orders.find(
@@ -253,6 +255,15 @@
       order.status !== 'Approved'
   ) ||
   null;
+
+    React.useEffect(() => {
+      if (!(bankDetails || activeOrder) || bankViewTracked.current) return;
+      bankViewTracked.current = true;
+      trackCommerceEvent('bank_details_view', item, {
+        checkout_step: 'bank_details',
+        payment_method: 'bank_transfer',
+      });
+    }, [bankDetails, activeOrder, item]);
 
     const copyPaymentValue = async (field, value) => {
       try {
@@ -366,7 +377,10 @@
                 selectedBank === 'bog'
                   ? bankDetails?.bogAccount || 'GE12BG0000000536600132'
                   : bankDetails?.tbcAccount || 'GE96TB7044645064300059',
-                h('button', { type: 'button', className: 'library-copy-button', onClick: () => copyPaymentValue('account', selectedBank === 'bog' ? bankDetails?.bogAccount || 'GE12BG0000000536600132' : bankDetails?.tbcAccount || 'GE96TB7044645064300059') }, copiedField === 'account' ? 'დაკოპირდა ✓' : 'კოპირება')
+                h('button', { type: 'button', className: 'library-copy-button', onClick: () => {
+                    trackCommerceEvent('payment_account_copy', item, { bank: selectedBank });
+                    copyPaymentValue('account', selectedBank === 'bog' ? bankDetails?.bogAccount || 'GE12BG0000000536600132' : bankDetails?.tbcAccount || 'GE96TB7044645064300059');
+                  } }, copiedField === 'account' ? 'დაკოპირდა ✓' : 'კოპირება')
               )
             ),
             h('div', { className: 'library-payment-row' }, h('span', null, 'გადასახდელი თანხა'), h('strong', null, `${bankDetails?.amount || item.price} ₾`)),
@@ -374,7 +388,10 @@
               'div',
               { className: 'library-payment-row' },
               h('span', null, 'დანიშნულება'),
-              h('strong', null, bankDetails?.purpose || activeOrder?.paymentCode, h('button', { type: 'button', className: 'library-copy-button', onClick: () => copyPaymentValue('purpose', bankDetails?.purpose || activeOrder?.paymentCode) }, copiedField === 'purpose' ? 'დაკოპირდა ✓' : 'კოპირება'))
+              h('strong', null, bankDetails?.purpose || activeOrder?.paymentCode, h('button', { type: 'button', className: 'library-copy-button', onClick: () => {
+                  trackCommerceEvent('payment_code_copy', item, { bank: selectedBank });
+                  copyPaymentValue('purpose', bankDetails?.purpose || activeOrder?.paymentCode);
+                } }, copiedField === 'purpose' ? 'დაკოპირდა ✓' : 'კოპირება'))
             )
           ),
           h('div', { className: 'library-payment-notice' }, h('strong', null, 'მნიშვნელოვანია: '), 'გადარიცხვის დანიშნულებაში აუცილებლად მიუთითე შეკვეთის კოდი.')
