@@ -53,7 +53,7 @@
       title: 'ორივე წიგნი ერთად',
       titleEng: 'Both Books Bundle',
       description: 'მე ვარ პასუხი + რატომ მდიდრდებიან სხვები',
-      cover: '/assets/bundle.jpg',
+      cover: '/assets/bundle.jpg?v=20261218-70',
       price: 70,
       itemIds: ['i-am-the-answer', 'why-others-get-rich'],
       blocks: [],
