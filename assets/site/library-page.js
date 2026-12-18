@@ -27,7 +27,7 @@
     const metaEventNames = {
       begin_checkout: 'InitiateCheckout',
       email_submitted: 'Lead',
-      order_created: 'AddPaymentInfo',
+
     };
     const metaEventName = metaEventNames[eventName];
 
@@ -36,7 +36,7 @@
       return;
     }
 
-    if (eventName === 'sample_start' || eventName === 'sample_complete') {
+    if (['sample_start','sample_complete','order_created'].includes(eventName)) {
       window.fbq('trackCustom', eventName, eventData);
     }
   }
@@ -109,7 +109,7 @@
           'header',
           { className: 'library-sample-header' },
           h('div', null, h('span', null, 'უფასო ნაწყვეტი'), h('strong', null, item.title)),
-          h('button', { type: 'button', onClick: onClose, 'aria-label': 'დახურვა' }, '×')
+          h('div', { className:'team4-preview-actions' }, h('button', {type:'button',className:'team4-direct-buy',onClick:onContinue}, `შეიძინე — ${item.price.toFixed(2)} ₾`), h('button', { type: 'button', onClick: onClose, 'aria-label': 'დახურვა' }, '×'))
         ),
         h(
           'div',
@@ -150,7 +150,7 @@
                 type: 'button',
                 className: 'library-action library-action-primary',
                 onClick: () => {
-                  trackCommerceEvent('buy_cta_click', item, { source: 'sample_complete_offer' });
+                  
                   onContinue();
                 },
               },
@@ -165,6 +165,7 @@
 
   function LibraryLogin({ onLogin, item }) {
     const [email, setEmail] = React.useState('');
+    const formStarted = React.useRef(false);
     const [message, setMessage] = React.useState('');
     const [isSubmitting, setIsSubmitting] = React.useState(false);
 
@@ -174,7 +175,6 @@
       setMessage('');
 
       try {
-        trackCommerceEvent('form_start', item, { checkout_step: 'email' });
         const result = window.Team4Library.login({ email });
         if (!result.ok) {
           setMessage(result.message);
@@ -186,9 +186,7 @@
         });
 
         const ordersResult = await window.Team4Library.fetchUserOrders(result.user.email);
-        const existingOrder = (ordersResult.orders || []).some(
-          (order) => order.itemId === item?.id
-        );
+        const existingOrder = (ordersResult.orders || []).some(order => order.itemId === item?.id || (item?.type === 'book' && order.itemId === 'book-bundle' && String(order.status).toLowerCase() === 'approved'));
 
         if (item && !existingOrder) {
           await window.Team4Library.createManualOrder({
@@ -212,12 +210,15 @@
       'form',
       { className: 'library-login-panel', onSubmit: submit },
       h('p', { className: 'library-kicker' }, 'Team4 · უსაფრთხო გადახდა'),
-      h('h1', { className: 'library-title' }, 'სად გამოგიგზავნოთ წიგნი?'),
-      h('p', { className: 'library-muted' }, 'შეიყვანე მხოლოდ ელფოსტა. გადახდის დადასტურების შემდეგ წიგნზე წვდომას ამავე ელფოსტით მიიღებ.'),
+      h('h1', { className: 'library-title' }, item ? 'შეიყვანე ელფოსტა' : 'ჩემი წიგნები'),
+      item && h('div', {className:'team4-checkout-summary'}, h('span',null,item.title), h('strong',null,`${item.price.toFixed(2)} ₾`)),
+      h('p', { className: 'library-muted' }, item ? 'შემდეგ გამოჩნდება საბანკო გადარიცხვის რეკვიზიტები. გადახდის დადასტურების შემდეგ წიგნზე წვდომას ამ ელფოსტით მიიღებ.' : 'მიუთითე შეძენისას გამოყენებული ელფოსტა.'),
       h('input', {
         className: 'library-input',
         value: email,
-        placeholder: 'ელფოსტა',
+        placeholder: 'name@example.com',
+        'aria-label':'ელფოსტა',
+        onFocus:()=>{if(item&&!formStarted.current){formStarted.current=true;trackCommerceEvent('form_start',item,{checkout_step:'email'});}},
         type: 'email',
         onChange: (event) => setEmail(event.target.value),
         autoComplete: 'email',
@@ -230,7 +231,7 @@
           type: 'submit',
           disabled: isSubmitting,
         },
-        isSubmitting ? 'იტვირთება...' : 'გადახდაზე გადასვლა'
+        isSubmitting ? 'იტვირთება...' : item ? `გადარიცხვის დეტალები — ${item.price.toFixed(2)} ₾` : 'ჩემი წიგნების ნახვა'
       ),
       message && h('p', { className: 'library-error' }, message)
     );
@@ -383,7 +384,7 @@
                   } }, copiedField === 'account' ? 'დაკოპირდა ✓' : 'კოპირება')
               )
             ),
-            h('div', { className: 'library-payment-row' }, h('span', null, 'გადასახდელი თანხა'), h('strong', null, `${bankDetails?.amount || item.price} ₾`)),
+            h('div', { className: 'library-payment-row' }, h('span', null, 'გადასახდელი თანხა'), h('strong', null, `${bankDetails?.amount ?? activeOrder?.amount ?? item.price} ₾`)),
             h(
               'div',
               { className: 'library-payment-row' },
@@ -492,6 +493,10 @@
  function LibraryPage({ lang, setLang, Header, Footer }) {
   const catalog = window.Team4Library.catalog;
   const bookItems = catalog.filter((item) => item.type === 'book');
+   const requestedBook = new URLSearchParams(window.location.search).get('book');
+   const advertisedItem = catalog.find(item => item.id === requestedBook);
+   const bundleRegular = bookItems.reduce((sum,item)=>sum+item.price,0);
+   const bundleSavings = Math.max(0,bundleRegular-catalog.find(item=>item.type==='bundle').price);
   const [selectedItemId, setSelectedItemId] = React.useState('');
   const [user, setUser] = React.useState(() => window.Team4Library.getUser());
   const [orders, setOrders] = React.useState([]);
@@ -511,9 +516,10 @@
 
     if (typeof window.fbq === 'function') {
       window.fbq('track', 'ViewContent', {
-        content_ids: catalog.map((item) => item.id),
-        content_name: 'Team4 Digital Library',
-        content_type: 'product_group',
+        content_ids: advertisedItem ? [advertisedItem.id] : catalog.map((item) => item.id),
+        content_name: advertisedItem?.title || 'Team4 Digital Library',
+        content_type: advertisedItem ? 'product' : 'product_group',
+        ...(advertisedItem ? {value:advertisedItem.price} : {}),
         currency: 'GEL',
       });
     }
@@ -528,6 +534,8 @@ const selectedItem =
     null;
 
   const beginPurchase = (item) => {
+    if(user && item.type==='book' && hasAccess(item.id)){setSampleItemId('');setSelectedItemId(item.id);setTimeout(()=>document.querySelector('.library-reader-shell, .library-reader')?.scrollIntoView({behavior:'smooth'}),180);return;}
+    trackCommerceEvent('buy_cta_click',item,{source:sampleItemId?'free_sample':'catalog'});
     trackCommerceEvent('begin_checkout', item, {
       source: sampleItemId ? 'free_sample' : 'catalog',
     });
@@ -667,6 +675,53 @@ const hasAccess = (itemId) =>
           .library-featured-stack{gap:16px;margin:0 10px 22px}
           .library-featured-stack .library-conversion-hero{margin:0}
         }
+        body:has(.library-featured-stack) .library-page{padding:114px 20px 48px!important}
+        .library-featured-stack{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;max-width:1180px;margin:0 auto 22px}
+        .library-featured-stack .library-conversion-hero{padding:20px!important;min-width:0}
+        .library-conversion-grid{grid-template-columns:minmax(0,1fr) 125px!important;gap:14px!important;align-items:start}
+        .library-conversion-copy{min-width:0;padding-top:0!important}
+        .library-conversion-title{font-size:clamp(21px,2.5vw,34px)!important;line-height:1.2!important;letter-spacing:0!important;overflow-wrap:anywhere}
+        .library-conversion-subtitle{font-size:14px!important;line-height:1.45!important;margin:10px 0!important}
+        .library-conversion-cover-wrap{min-height:0!important;margin:0!important}
+        .library-conversion-cover{width:100%!important;max-height:190px!important;transform:none!important}
+        .library-conversion-benefits{display:none!important}
+        .team4-book-price{font-size:27px;font-weight:900;display:block;margin:8px 0;color:#fff}
+        .team4-card-actions{display:flex;flex-wrap:wrap;gap:8px}
+        .team4-card-actions .library-conversion-cta,.team4-preview,.team4-direct-buy{display:inline-flex;justify-content:center;align-items:center;min-height:46px;padding:10px 12px!important;border-radius:9px!important;line-height:1.3;font-size:13px!important;font-weight:800;white-space:normal;cursor:pointer;width:auto!important}
+        .team4-preview{border:1px solid #9b9ba0;color:#fff;background:transparent}
+        .team4-direct-buy{background:#dc2029!important;color:#fff!important;border:0!important}
+        .team4-preview-actions{display:flex;gap:8px;align-items:center}
+        .library-sample-shell .library-sample-header{position:relative!important;width:100%!important;display:flex!important;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px!important;box-sizing:border-box!important;flex-shrink:0}
+        .team4-preview-actions .team4-direct-buy{height:auto!important;min-width:0!important;border-radius:8px!important}
+        body:has(.library-featured-stack) .library-login-panel{grid-template-columns:minmax(0,1fr)!important;width:100%!important;max-width:540px!important;min-width:0!important;margin:20px auto!important;padding:24px!important;border-radius:18px;scroll-margin-top:110px;box-sizing:border-box!important}
+        body:has(.library-featured-stack) .library-login-panel .library-title{font-family:inherit!important;font-size:clamp(23px,3vw,32px)!important;line-height:1.25!important;overflow-wrap:anywhere}
+        body:has(.library-featured-stack) .library-login-panel .library-input,body:has(.library-featured-stack) .library-login-panel .library-action{width:100%!important;min-width:0!important;max-width:100%!important;white-space:normal!important;box-sizing:border-box!important}
+        .team4-checkout-summary{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px;border:1px solid #444;border-radius:10px;font-weight:800}
+        .team4-checkout-summary strong{white-space:nowrap;font-size:20px}
+        body:has(.library-featured-stack) .library-cabinet-shell .library-books-panel{display:block!important;max-width:1180px!important;padding:0!important;margin:auto!important}
+        body:has(.library-featured-stack) .library-cabinet-shell .library-books-panel:after,body:has(.library-featured-stack) .library-cabinet-shell .library-book-card:last-of-type:before,body:has(.library-featured-stack) .library-cabinet-shell .library-book-card:last-of-type>div:before,body:has(.library-featured-stack) .library-cabinet-shell .library-book-card:last-of-type>div:after{content:none!important;display:none!important}
+        body:has(.library-featured-stack) .library-cabinet-shell .library-book-card{grid-template-columns:115px minmax(0,1fr)!important;min-height:0!important;max-width:600px!important;margin:0 auto!important;padding:14px!important;gap:12px!important;border-color:#846b29!important}
+        body:has(.library-featured-stack) .library-cabinet-shell .library-book-cover{width:100%!important;height:145px!important;margin:0!important}
+        body:has(.library-featured-stack) .library-cabinet-shell .library-book-card>div{padding:0!important;min-width:0!important}
+        body:has(.library-featured-stack) .library-cabinet-shell .library-book-card>.library-action{position:static!important;grid-column:1/-1!important;width:100%!important;margin:0!important}
+        .team4-bundle-saving{display:flex;flex-wrap:wrap;gap:8px;color:#f5d77d;font-weight:800;margin:8px 0;font-size:14px}.team4-bundle-saving del{color:#aaa}
+        .team4-bundle-covers{display:flex;gap:4px;align-items:center;grid-column:1}.team4-bundle-covers img{width:calc(50% - 2px);max-height:145px;object-fit:contain}
+        body:has(.library-featured-stack) .library-cabinet-shell:not(:has(.library-order-panel)){display:block!important}
+        .team4-existing-access{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px;margin:18px auto;color:#ddd;text-align:center;font-size:14px}
+        .library-order-panel{scroll-margin-top:110px;min-width:0}
+        @media(max-width:700px){
+          body:has(.library-featured-stack) .library-page{padding:112px 12px 36px!important}
+          .library-featured-stack{grid-template-columns:1fr;margin:0 auto 16px!important;gap:12px}
+          .library-featured-stack .library-conversion-hero{padding:14px!important}
+          .library-conversion-grid{grid-template-columns:minmax(0,1fr) 96px!important;gap:10px!important}
+          .library-conversion-cover{max-height:145px!important}
+          .library-conversion-title{font-size:21px!important}.library-conversion-kicker{font-size:10px!important;margin:0 0 6px!important}
+          .team4-card-actions{flex-direction:column;gap:6px}.team4-card-actions button{width:100%!important}
+          .team4-book-price{font-size:24px}
+          body:has(.library-featured-stack) .library-login-panel{padding:16px!important}
+          .library-sample-shell .library-sample-header{flex-wrap:wrap;padding:8px!important}
+        }
+
         `
       ),
       h(
@@ -674,7 +729,7 @@ const hasAccess = (itemId) =>
         { className: 'library-featured-stack' },
       h(
         'section',
-        { className: 'library-conversion-hero', 'aria-label': 'მე ვარ პასუხი — უფასო ნაწყვეტი' },
+        { className:'library-conversion-hero',id:'i-am-the-answer',style:{order:requestedBook==='why-others-get-rich'?2:0},'aria-label':'მე ვარ პასუხი' },
         h(
           'div',
           { className: 'library-conversion-grid' },
@@ -682,10 +737,14 @@ const hasAccess = (itemId) =>
             'div',
             { className: 'library-conversion-copy' },
             h('p', { className: 'library-conversion-kicker' }, 'Team4 · ციფრული ბიბლიოთეკა'),
-            h('h1', { className: 'library-conversion-title' }, 'შენი ცხოვრება', h('em', null, 'შენს ხელშია.')),
-            h('p', { className: 'library-conversion-subtitle' }, '„მე ვარ პასუხი“ — რეალური გამოცდილება, პრაქტიკული გაკვეთილები და გზა ცვლილებისკენ. დაიწყე პირველი 2 გვერდით.'),
-            h('button', { type: 'button', className: 'library-conversion-cta', onClick: () => setSampleItemId('i-am-the-answer') }, 'წაიკითხე უფასოდ'),
-            h('p', { className: 'library-conversion-note' }, 'რეგისტრაცია არ არის საჭირო · 2 გვერდი უფასოდ')
+            h('h1', { className: 'library-conversion-title' }, 'მე ვარ პასუხი'),
+            h('p', { className: 'library-conversion-subtitle' }, 'რეალური ისტორია კარიერულ გადაწყვეტილებებზე, შიშის დაძლევასა და ცვლილებებზე.'),
+            h('strong',{className:'team4-book-price'}, `${catalog.find(item=>item.id==='i-am-the-answer').price.toFixed(2)} ₾`),
+            h('div',{className:'team4-card-actions'},
+              h('button',{type:'button',className:'library-conversion-cta',onClick:()=>beginPurchase(catalog.find(item=>item.id==='i-am-the-answer'))}, user && hasAccess('i-am-the-answer') ? 'წაკითხვა' : 'შეიძინე ახლა'),
+              h('button',{type:'button',className:'team4-preview',onClick:()=>setSampleItemId('i-am-the-answer')},'წაიკითხე უფასოდ')
+            ),
+            h('p', { className: 'library-conversion-note' }, 'ციფრული წიგნი · უფასო ნაწყვეტი რეგისტრაციის გარეშე')
           ),
           h(
             'div',
@@ -704,7 +763,7 @@ const hasAccess = (itemId) =>
       ),
       h(
         'section',
-        { className: 'library-conversion-hero', 'aria-label': 'რატომ მდიდრდებიან სხვები — უფასო ნაწყვეტი' },
+        { className:'library-conversion-hero',id:'why-others-get-rich',style:{order:requestedBook==='why-others-get-rich'?-1:1},'aria-label':'რატომ მდიდრდებიან სხვები' },
         h(
           'div',
           { className: 'library-conversion-grid' },
@@ -713,9 +772,13 @@ const hasAccess = (itemId) =>
             { className: 'library-conversion-copy' },
             h('p', { className: 'library-conversion-kicker' }, 'Team4 · ციფრული ბიბლიოთეკა'),
             h('h1', { className: 'library-conversion-title' }, 'რატომ მდიდრდებიან', h('em', null, 'სხვები?')),
-            h('p', { className: 'library-conversion-subtitle' }, 'შეცვალე ფულზე აზროვნება და დაინახე ახალი შესაძლებლობები. დაიწყე პირველი 2 გვერდით.'),
-            h('button', { type: 'button', className: 'library-conversion-cta', onClick: () => setSampleItemId('why-others-get-rich') }, 'წაიკითხე უფასოდ'),
-            h('p', { className: 'library-conversion-note' }, 'რეგისტრაცია არ არის საჭირო · 2 გვერდი უფასოდ')
+            h('p', { className: 'library-conversion-subtitle' }, 'რატომ არ არის შრომა და განათლება საკმარისი? აღმოაჩინე ფულზე აზროვნების განსხვავებული მიდგომა.'),
+            h('strong',{className:'team4-book-price'}, `${catalog.find(item=>item.id==='why-others-get-rich').price.toFixed(2)} ₾`),
+            h('div',{className:'team4-card-actions'},
+              h('button',{type:'button',className:'library-conversion-cta',onClick:()=>beginPurchase(catalog.find(item=>item.id==='why-others-get-rich'))}, user && hasAccess('why-others-get-rich') ? 'წაკითხვა' : 'შეიძინე ახლა'),
+              h('button',{type:'button',className:'team4-preview',onClick:()=>setSampleItemId('why-others-get-rich')},'წაიკითხე უფასოდ')
+            ),
+            h('p', { className: 'library-conversion-note' }, 'ციფრული წიგნი · უფასო ნაწყვეტი რეგისტრაციის გარეშე')
           ),
           h(
             'div',
@@ -809,6 +872,7 @@ selectedBookHasAccess
                           null,
                           h('h2', null, item.title),
                           h('p', { className: 'library-card-benefit' }, getBookBenefit(item)),
+ item.type==='bundle' && h('div',{className:'team4-bundle-saving'},bundleSavings>0 && h('del',null,`${bundleRegular.toFixed(2)} ₾`),bundleSavings>0 && h('span',null,`დაზოგე ${bundleSavings.toFixed(2)} ₾`)),
                           item.type !== 'book' &&
                             h(
                               'strong',
@@ -883,10 +947,8 @@ selectedBookHasAccess
                         )
                   ),
 
-                  selectedItem &&
-                    !selectedBookHasAccess &&
-                    h(OrderPanel, {
-                      user,
+                  selectedItem && !isLoading && !selectedBookHasAccess &&
+                    h(OrderPanel, {key:selectedItem.id,user,
                       orders,
                       item: selectedItem,
                       onChanged: () =>
@@ -914,18 +976,14 @@ selectedBookHasAccess
               className: 'library-book-card',
             },
 
-            h('img', {
-              src: item.cover,
-              alt: item.title,
-              className: 'library-book-cover',
-              loading: 'lazy',
-            }),
+            item.type==='bundle' ? h('span',{className:'team4-bundle-covers'},bookItems.map(book=>h('img',{key:book.id,src:book.cover,alt:book.title,loading:'lazy'}))) : h('img',{src:item.cover,alt:item.title,className:'library-book-cover',loading:'lazy'}),
 
             h(
               'div',
               null,
               h('h2', null, item.title),
               h('p', { className: 'library-card-benefit' }, getBookBenefit(item)),
+ item.type==='bundle' && h('div',{className:'team4-bundle-saving'},bundleSavings>0 && h('del',null,`${bundleRegular.toFixed(2)} ₾`),bundleSavings>0 && h('span',null,`დაზოგე ${bundleSavings.toFixed(2)} ₾`)),
               item.type !== 'book' &&
                 h(
                   'strong',
@@ -958,9 +1016,8 @@ selectedBookHasAccess
       )
     ),
 
-    showLogin &&
-      h(LibraryLogin, {
-        item: selectedItem,
+    h('div',{className:'team4-existing-access'},h('span',null,'უკვე შეძენილი გაქვს წიგნი?'),h('button',{type:'button',className:'team4-preview',onClick:()=>{setSelectedItemId('');setShowLogin(true);setTimeout(()=>document.querySelector('.library-login-panel')?.scrollIntoView({behavior:'smooth'}),180);}},'ჩემი წიგნების ნახვა')),
+     showLogin && h(LibraryLogin, {key:selectedItem?.id||'login',item:selectedItem,
         onLogin: (loggedUser) => {
           setUser(loggedUser);
           setShowLogin(false);
