@@ -974,7 +974,7 @@ selectedBookHasAccess
               className: 'library-book-card',
             },
 
-            item.type==='bundle' ? h('span',{className:'team4-bundle-covers'},bookItems.map(book=>h('img',{key:book.id,src:book.cover,alt:book.title,loading:'lazy'}))) : h('img',{src:item.cover,alt:item.title,className:'library-book-cover',loading:'lazy'}),
+            h('img',{src:item.cover,alt:item.type==='bundle'?'ორივე წიგნი ერთად — 70 ლარი':item.title,className:'library-book-cover',loading:'lazy'}),
 
             h(
               'div',
