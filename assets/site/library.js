@@ -8,7 +8,6 @@
 
   const hasCoachOffer =
     localStorage.getItem('team4CoachCompleted') === 'true';
-  const sevenGelPromoActive = Date.now() < new Date('2026-10-10T14:24:00+04:00').getTime();
 
   const catalog = [
     {
@@ -18,7 +17,7 @@
       titleEng: 'I Am The Answer',
       description: 'დაცული ონლაინ წიგნი Team4-ის მყიდველებისთვის.',
       cover: '/assets/book-gallery-01.webp',
-      price: sevenGelPromoActive ? 7 : 10,
+      price: 50,
       blocks: window.Team4BookContent?.blocks || [],
       body: '',
     },
@@ -37,7 +36,7 @@
         window.Team4WhyOthersGetRichContent?.cover ||
         '/assets/ყდა.jpg',
 
-      price: sevenGelPromoActive ? 7 : 10,
+      price: 50,
       originalPrice: null,
       offerCode: null,
       offerLabel: null,
@@ -55,7 +54,7 @@
       titleEng: 'Both Books Bundle',
       description: 'მე ვარ პასუხი + რატომ მდიდრდებიან სხვები',
       cover: '/assets/bundle.jpg',
-      price: 16.9,
+      price: 70,
       itemIds: ['i-am-the-answer', 'why-others-get-rich'],
       blocks: [],
       body: '',
