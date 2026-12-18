@@ -1364,7 +1364,7 @@ color:#666;
 "
 >
 შენ წარმატებით დაასრულე Team4 Coach-ის შეფასება.
-ამიტომ წიგნის ონლაინ ვერსიას მიიღებ სპეციალურ ფასად.
+გააგრძელე განვითარება წიგნის ონლაინ ვერსიით.
 </p>
 
 <div
@@ -1384,18 +1384,9 @@ font-weight:900;
 color:#171717;
 "
 >
-10 ₾
+50 ₾
 </span>
 
-<span
-style="
-font-size:15px;
-color:#999;
-text-decoration:line-through;
-"
->
-14.90 ₾
-</span>
 
 </div>
 <button
@@ -1416,7 +1407,7 @@ font-weight:900;
 cursor:pointer;
 "
 >
-📘 შეიძინე 10 ₾-ად
+📘 შეიძინე 50 ₾-ად
 </button>
 
 <div
@@ -1428,7 +1419,7 @@ color:#888;
 text-align:center;
 "
 >
-შეთავაზება მოქმედებს მხოლოდ Team4 Coach-ის მონაწილეებისთვის.
+ორივე წიგნი ერთად — 70 ₾.
 </div>
 <button
 id="restartCoachTest"
