@@ -140,9 +140,7 @@
             h(
               'div',
               { className: 'library-sample-price' },
-              item.price < 10 ? h('del', null, '10 ₾') : null,
-              h('strong', null, `${item.price.toFixed(0)} ₾`),
-              item.price < 10 ? h('small', null, '14-დღიანი სპეციალური ფასი') : null
+              h('strong', null, `${item.price.toFixed(0)} ₾`)
             ),
             h(
               'button',

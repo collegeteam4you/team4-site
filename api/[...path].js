@@ -5,31 +5,28 @@ const adminUsername = process.env.ADMIN_USERNAME || 'TEAM4ADMIN';
 const adminPassword = process.env.ADMIN_PASSWORD || '123456789ns@';
 const adminEmail = process.env.ADMIN_EMAIL || 'collegeteam4you@gmail.com';
 const sessionSecret = process.env.SESSION_SECRET || 'team4-local-session-secret-change-me';
-const bookPriceGel = Number(process.env.BOOK_PRICE_GEL || 14.9);
 
-const SEVEN_GEL_PROMO_END = new Date('2026-10-10T14:24:00+04:00').getTime();
-const currentIndividualBookAmount = () => Date.now() < SEVEN_GEL_PROMO_END ? 7 : 10;
 
 const PRODUCTS = {
   'i-am-the-answer': {
     id: 'i-am-the-answer',
     title: 'მე ვარ პასუხი',
     type: 'book',
-    amount: 10,
+    amount: 50,
   },
 
   'why-others-get-rich': {
     id: 'why-others-get-rich',
     title: 'რატომ მდიდრდებიან სხვები',
     type: 'book',
-    amount: 14.9,
+    amount: 50,
   },
 
   'book-bundle': {
     id: 'book-bundle',
     title: 'ორივე წიგნი ერთად',
     type: 'bundle',
-    amount: 16.9,
+    amount: 70,
     itemIds: ['i-am-the-answer', 'why-others-get-rich'],
   },
 };
