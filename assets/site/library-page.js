@@ -276,6 +276,9 @@
   ) ||
   null;
     const oldPending = orders.filter(order=>order.itemId===item.id && order.status==='Pending' && Number(order.amount)!==Number(item.price));
+    const [requestCode,setRequestCode]=React.useState('');
+    const requestOptions=[...(activeOrder?.status==='Pending'?[activeOrder]:[]),...oldPending];
+    const requestOrder=requestOptions.find(order=>order.paymentCode===requestCode)||requestOptions[0];
 
     React.useEffect(() => {
       if (!(bankDetails || activeOrder) || bankViewTracked.current) return;
@@ -349,7 +352,7 @@
           h('strong', null, `${activeOrder.paymentCode} / ${activeOrder.status}`),
           activeOrder.rejectReason && h('span', null, activeOrder.rejectReason)
         ),
-      !activeOrder && oldPending.length>0 && h('div',{className:'library-payment-notice'},h('strong',null,'წინა შეკვეთა ძველი ფასით'),h('p',null,'თუ უკვე გადაიხადე ძველი შეკვეთის მიხედვით, ხელახლა ნუ გადაიხდი. მოითხოვე წვდომა ძველი შეკვეთისთვის. ახალი შეკვეთის ფასი არის '+item.price.toFixed(2)+' ₾.'),oldPending.map(order=>h('div',{key:order.paymentCode},h('p',null,order.paymentCode+' — '+Number(order.amount).toFixed(2)+' ₾'),h(AccessRequestButton,{order,user,onChanged})))),
+      !activeOrder && oldPending.length>0 && h('div',{className:'library-payment-notice'},h('strong',null,'წინა შეკვეთა ძველი ფასით'),h('p',null,'თუ უკვე გადაიხადე ძველი შეკვეთის მიხედვით, ხელახლა ნუ გადაიხდი. მოითხოვე წვდომა ძველი შეკვეთისთვის. ახალი შეკვეთის ფასი არის '+item.price.toFixed(2)+' ₾.'),oldPending.map(order=>h('p',{key:order.paymentCode},order.paymentCode+' — '+Number(order.amount).toFixed(2)+' ₾'))),
       !activeOrder &&
         h(
           'form',
@@ -416,10 +419,12 @@
                 } }, copiedField === 'purpose' ? 'დაკოპირდა ✓' : 'კოპირება'))
             )
           ),
-          h('div', { className: 'library-payment-notice' }, h('strong', null, 'მნიშვნელოვანია: '), 'გადარიცხვის დანიშნულებაში აუცილებლად მიუთითე შეკვეთის კოდი.'),
-          activeOrder?.status==='Pending' && h(AccessRequestButton,{key:activeOrder.paymentCode,order:activeOrder,user,onChanged})
+          h('div', { className: 'library-payment-notice' }, h('strong', null, 'მნიშვნელოვანია: '), 'გადარიცხვის დანიშნულებაში აუცილებლად მიუთითე შეკვეთის კოდი.')
         ),
-      status && h('p', { className: status.type === 'error' ? 'library-error' : 'library-success' }, status.text)
+      status && h('p', { className: status.type === 'error' ? 'library-error' : 'library-success' }, status.text),
+      requestOrder && h('div',{className:'library-access-request-final'},
+        requestOptions.length>1 && h('label',null,'აირჩიე გადახდილი შეკვეთა',h('select',{className:'library-input',value:requestOrder.paymentCode,onChange:e=>setRequestCode(e.target.value)},requestOptions.map(order=>h('option',{key:order.paymentCode,value:order.paymentCode},order.paymentCode+' — '+Number(order.amount).toFixed(2)+' ₾')))),
+        h(AccessRequestButton,{key:requestOrder.paymentCode,order:requestOrder,user,onChanged}))
     );
   }
 
@@ -994,8 +999,7 @@ selectedBookHasAccess
                             h(
                               'div',
                               { key: order.paymentCode },
-                              h('p',null,`${order.itemTitle} — ${order.paymentCode} / ${order.status} / ${Number(order.amount).toFixed(2)} ₾`),
-                              order.status==='Pending'&&h(AccessRequestButton,{order,user,onChanged:()=>setRefreshKey(v=>v+1)})
+                              h('p',null,`${order.itemTitle} — ${order.paymentCode} / ${order.status} / ${Number(order.amount).toFixed(2)} ₾`)
                             )
                           )
                         )
