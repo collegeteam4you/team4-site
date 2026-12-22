@@ -147,6 +147,7 @@ const ensureSchema = async () => {
     )
   `;
   await sql`ALTER TABLE manual_orders ADD COLUMN IF NOT EXISTS receipt_data TEXT`;
+  await sql`ALTER TABLE manual_orders ADD COLUMN IF NOT EXISTS access_requested_at TIMESTAMPTZ`;
   await sql`CREATE TABLE IF NOT EXISTS private_book_content (item_id TEXT PRIMARY KEY, encrypted_content TEXT NOT NULL)`;
   await sql`CREATE INDEX IF NOT EXISTS manual_orders_email_idx ON manual_orders (email)`;
 };
@@ -186,6 +187,7 @@ const rowToOrder = (row) => ({
   itemId: row.item_id,
   itemTitle: row.item_title,
   status: row.status,
+  accessRequestedAt: row.access_requested_at ? new Date(row.access_requested_at).toISOString() : '',
   rejectReason: row.reject_reason || '',
   createdAt: row.created_at ? new Date(row.created_at).toISOString() : '',
   approvedAt: row.approved_at ? new Date(row.approved_at).toISOString() : '',
@@ -339,7 +341,7 @@ const handleAdminApi = async (req, res, pathname) => {
   if (pathname === '/api/admin/orders' || pathname === '/api/admin/purchases') {
     if (!requireSession(req, res)) return;
     await ensureSchema();
-    const result = await sql`SELECT * FROM manual_orders ORDER BY created_at DESC`;
+    const result = await sql`SELECT * FROM manual_orders ORDER BY (status = 'Pending' AND access_requested_at IS NOT NULL) DESC, created_at DESC`;
     const orders = result.rows.map(rowToOrder);
     sendJson(res, 200, pathname.endsWith('/purchases') ? { ok: true, purchases: orders } : { ok: true, orders });
     return;
@@ -434,6 +436,11 @@ const firstName = String(body.firstName || 'მომხმარებელი
       if (!available.rows.length || !process.env.TEAM4_DARKNESS_BOOK_KEY) return sendJson(res, 503, {ok:false, message:'წიგნი ჯერ არ არის გასაყიდად აქტიური.'});
 
     }
+    const existing = await sql`SELECT * FROM manual_orders WHERE email=${email} AND item_id=${product.id} AND amount=${product.amount} AND status='Pending' ORDER BY created_at DESC LIMIT 1`;
+    if (existing.rows.length) {
+      const order = rowToOrder(existing.rows[0]);
+      return sendJson(res, 200, {ok:true, order, bankDetails:{receiver:manualPaymentReceiver,bogAccount:manualPaymentAccount,tbcAccount:manualPaymentTbcAccount,amount:product.amount,currency:'GEL',purpose:order.paymentCode}});
+    }
     const paymentCode = await generatePaymentCode();
     const id = crypto.randomUUID();
     const result = await sql`
@@ -491,6 +498,25 @@ bankDetails: {
     `;
     sendJson(res, 200, { ok: true, order: rowToOrder(result.rows[0]) });
     return;
+  }
+
+  if (pathname === '/api/manual-payment/status' && req.method === 'POST') {
+    await ensureSchema();
+    const email = normalizeEmail(req.body?.email);
+    const orderCode = String(req.body?.orderCode || '').trim();
+    if (!email || !orderCode) return sendJson(res,400,{ok:false,message:'შეკვეთის მონაცემები არასრულია.'});
+    const changed = await sql`UPDATE manual_orders SET access_requested_at=NOW(), updated_at=NOW() WHERE email=${email} AND payment_code=${orderCode} AND status='Pending' AND access_requested_at IS NULL RETURNING *`;
+    if (changed.rows.length) {
+      const order = rowToOrder(changed.rows[0]);
+      try {
+        await postEmailJs({title:'Team4 — წვდომის მოთხოვნა',name:order.firstName,email:order.email,phone:order.phone,program:order.itemTitle,message:`მომხმარებელმა მოითხოვა წვდომა. შეამოწმეთ გადარიცხვა: ${order.paymentCode}, ${order.amount} GEL. ელფოსტა: ${order.email}`,to_email:adminEmail});
+      } catch(e) { console.warn('Access request email failed', e.message); }
+      return sendJson(res,200,{ok:true,order});
+    }
+    const found = await sql`SELECT * FROM manual_orders WHERE email=${email} AND payment_code=${orderCode} LIMIT 1`;
+    if (!found.rows.length) return sendJson(res,404,{ok:false,message:'შეკვეთა ვერ მოიძებნა.'});
+    if (found.rows[0].status !== 'Pending' && found.rows[0].status !== 'Approved') return sendJson(res,409,{ok:false,message:'შეკვეთაზე მოთხოვნა ვერ გაიგზავნა.'});
+    return sendJson(res,200,{ok:true,order:rowToOrder(found.rows[0])});
   }
 
   if (pathname === '/api/manual-payment/status') {
