@@ -48,6 +48,7 @@
     if (item?.id === 'why-others-get-rich') {
       return 'შეცვალე ფულზე აზროვნება და დაინახე ახალი შესაძლებლობები.';
     }
+    if (item?.id === 'one-step-toward-darkness') return 'დეტექტიური რომანი არჩევანზე, სამართლიანობასა და ადამიანურ ღირსებაზე.';
     return 'ორი წიგნი, ორი ძლიერი ცვლილება — საკუთარ თავთან და ფულთან.';
   }
 
@@ -71,7 +72,7 @@
     return item.blocks.slice(0, 18);
   }
 
-  function SampleReader({ item, onClose, onContinue }) {
+  function SampleReader({ item, onClose, onContinue, purchaseAvailable=true }) {
     const previewBlocks = getPreviewBlocks(item);
     const endRef = React.useRef(null);
     const completionTracked = React.useRef(false);
@@ -109,7 +110,7 @@
           'header',
           { className: 'library-sample-header' },
           h('div', null, h('span', null, 'უფასო ნაწყვეტი'), h('strong', null, item.title)),
-          h('div', { className:'team4-preview-actions' }, h('button', {type:'button',className:'team4-direct-buy',onClick:onContinue}, `შეიძინე — ${item.price.toFixed(2)} ₾`), h('button', { type: 'button', onClick: onClose, 'aria-label': 'დახურვა' }, '×'))
+          h('div', { className:'team4-preview-actions' }, h('button', {type:'button',className:'team4-direct-buy',disabled:!purchaseAvailable,onClick:onContinue}, purchaseAvailable ? `შეიძინე — ${item.price.toFixed(2)} ₾` : 'მალე გაყიდვაში'), h('button', { type: 'button', onClick: onClose, 'aria-label': 'დახურვა' }, '×'))
         ),
         h(
           'div',
@@ -129,11 +130,11 @@
             'div',
             { className: 'library-sample-offer', ref: endRef },
             h('span', null, 'აქ მთავრდება უფასო ნაწილი'),
-            h('h2', null, 'შენი ცვლილება — არა.'),
+            h('h2', null, item.privateReader ? 'ლევანის ისტორია გრძელდება.' : 'შენი ცვლილება — არა.'),
             h(
               'p',
               null,
-              item.id === 'i-am-the-answer'
+              item.privateReader ? 'გააგრძელე ლევანის ისტორია და აღმოაჩინე, სადამდე მიჰყავს ერთ გადაწყვეტილებას ადამიანი.' : item.id === 'i-am-the-answer'
                 ? 'თუ ამ გვერდებში საკუთარი თავი ერთხელ მაინც დაინახე, სრულ წიგნში ნახავ რა შევცვალე გადაწყვეტილებებში, მოქმედებაში და საკუთარ თავთან დამოკიდებულებაში.'
                 : 'თუ ამ გვერდებმა ფულზე შენი აზროვნება დაგაფიქრა, სრულ წიგნში ნახავ რა გვაშორებს შესაძლებლობებს და როგორ შეიძლება ამ ჩვევების შეცვლა.'
             ),
@@ -147,12 +148,13 @@
               {
                 type: 'button',
                 className: 'library-action library-action-primary',
+                disabled:!purchaseAvailable,
                 onClick: () => {
                   
                   onContinue();
                 },
               },
-              `გავაგრძელო კითხვა — ${item.price.toFixed(0)} ₾`
+              purchaseAvailable ? `გავაგრძელო კითხვა — ${item.price.toFixed(0)} ₾` : 'მალე გაყიდვაში'
             ),
             h('small', { className: 'library-sample-trust' }, 'ერთჯერადი გადახდა · სრული წიგნი')
           )
@@ -163,6 +165,7 @@
 
   function LibraryLogin({ onLogin, item }) {
     const [email, setEmail] = React.useState('');
+    const [readerPassword,setReaderPassword]=React.useState('');
     const formStarted = React.useRef(false);
     const [message, setMessage] = React.useState('');
     const [isSubmitting, setIsSubmitting] = React.useState(false);
@@ -184,12 +187,13 @@
         });
 
         const ordersResult = await window.Team4Library.fetchUserOrders(result.user.email);
-        const existingOrder = (ordersResult.orders || []).some(order => order.itemId === item?.id || (item?.type === 'book' && order.itemId === 'book-bundle' && String(order.status).toLowerCase() === 'approved'));
+        const existingOrder = (ordersResult.orders || []).some(order => order.itemId === item?.id || (item?.type === 'book' && window.Team4Library.catalog.find(b=>b.id==='book-bundle').itemIds.includes(item.id) && order.itemId === 'book-bundle' && String(order.status).toLowerCase() === 'approved'));
 
         if (item && !existingOrder) {
           await window.Team4Library.createManualOrder({
             email: result.user.email,
             itemId: item.id,
+            ...(item.privateReader?{readerPassword}:{}),
           });
           trackCommerceEvent('order_created', item, {
             payment_method: 'bank_transfer',
@@ -222,6 +226,8 @@
         autoComplete: 'email',
         required: true,
       }),
+      item?.privateReader && h('input',{className:'library-input',type:'password',minLength:8,maxLength:128,required:true,placeholder:'კითხვის პაროლი (მინ. 8 სიმბოლო)',autoComplete:'new-password','aria-label':'კითხვის პაროლი',value:readerPassword,onChange:e=>setReaderPassword(e.target.value)}),
+      item?.privateReader && h('small',null,'დაიმახსოვრე პაროლი — დადასტურების შემდეგ ამით გახსნი წიგნს.'),
       h(
         'button',
         {
@@ -239,6 +245,7 @@
     const [form] = React.useState({
       email: user?.email || '',
     });
+    const [readerPassword,setReaderPassword]=React.useState('');
     const [createdOrder, setCreatedOrder] = React.useState(null);
     const [bankDetails, setBankDetails] = React.useState(null);
     const [status, setStatus] = React.useState(null);
@@ -282,6 +289,7 @@
         const result = await window.Team4Library.createManualOrder({
   ...form,
   itemId: item.id,
+  ...(item.privateReader?{readerPassword}:{}),
 });
         setCreatedOrder(result.order);
         setBankDetails(result.bankDetails);
@@ -339,6 +347,8 @@
             'aria-label': 'ელფოსტა',
             value: form.email,
           }),
+          item.privateReader && h('input',{className:'library-input',type:'password',minLength:8,maxLength:128,required:true,placeholder:'კითხვის პაროლი (მინ. 8 სიმბოლო)',autoComplete:'new-password','aria-label':'კითხვის პაროლი',value:readerPassword,onChange:e=>setReaderPassword(e.target.value)}),
+          item.privateReader && h('small',null,'დაიმახსოვრე პაროლი — დადასტურების შემდეგ ამით გახსნი წიგნს.'),
           h(
   'button',
   {
@@ -397,6 +407,24 @@
         ),
       status && h('p', { className: status.type === 'error' ? 'library-error' : 'library-success' }, status.text)
     );
+  }
+
+  function PasswordReader({user,item}) {
+    const [password,setPassword]=React.useState('');
+    const [blocks,setBlocks]=React.useState(null);
+    const [error,setError]=React.useState('');
+    const [busy,setBusy]=React.useState(false);
+    if(blocks) return h(ProtectedReader,{user,item:{...item,blocks}});
+    const submit=async e=>{
+      e.preventDefault();setBusy(true);setError('');
+      try{
+        const response=await fetch('/api/library/darkness-reader',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:user.email,password})});
+        const result=await response.json();
+        if(!response.ok||!result.ok)throw new Error(result.message||'წიგნი ვერ გაიხსნა.');
+        setPassword('');setBlocks(result.blocks);
+      }catch(e){setError(e.message)}finally{setBusy(false)}
+    };
+    return h('form',{className:'library-login-panel',onSubmit:submit},h('h2',null,item.title),h('p',null,'შეიყვანე შეძენის დროს არჩეული კითხვის პაროლი.'),h('input',{className:'library-input',type:'password',required:true,minLength:8,maxLength:128,autoComplete:'current-password','aria-label':'კითხვის პაროლი',value:password,onChange:e=>setPassword(e.target.value)}),h('button',{className:'library-action library-action-primary',type:'submit',disabled:busy},busy?'იტვირთება...':'გახსენი წიგნი'),error&&h('p',{className:'library-error'},error));
   }
 
   function ProtectedReader({ user, item }) {
@@ -493,7 +521,8 @@
   const bookItems = catalog.filter((item) => item.type === 'book');
    const requestedBook = new URLSearchParams(window.location.search).get('book');
    const advertisedItem = catalog.find(item => item.id === requestedBook);
-   const bundleRegular = bookItems.reduce((sum,item)=>sum+item.price,0);
+   const bundleIds=catalog.find(item=>item.type==='bundle').itemIds;
+   const bundleRegular = bookItems.filter(item=>bundleIds.includes(item.id)).reduce((sum,item)=>sum+item.price,0);
    const bundleSavings = Math.max(0,bundleRegular-catalog.find(item=>item.type==='bundle').price);
   const [selectedItemId, setSelectedItemId] = React.useState('');
   const [user, setUser] = React.useState(() => window.Team4Library.getUser());
@@ -503,6 +532,8 @@
   const [refreshKey, setRefreshKey] = React.useState(0);
    const [showLogin, setShowLogin] = React.useState(false);
   const [sampleItemId, setSampleItemId] = React.useState('');
+  const [darknessAvailable,setDarknessAvailable]=React.useState(false);
+  React.useEffect(()=>{let active=true;fetch('/api/library/darkness-availability').then(r=>r.json()).then(r=>{if(active)setDarknessAvailable(r.available===true)}).catch(()=>{});return()=>{active=false}},[]);
 
   React.useEffect(() => {
     window.dataLayer = window.dataLayer || [];
@@ -532,6 +563,7 @@ const selectedItem =
     null;
 
   const beginPurchase = (item) => {
+    if(item.privateReader && !darknessAvailable){return;}
     if(user && item.type==='book' && hasAccess(item.id)){setSampleItemId('');setSelectedItemId(item.id);setTimeout(()=>document.querySelector('.library-reader-shell, .library-reader')?.scrollIntoView({behavior:'smooth'}),180);return;}
     trackCommerceEvent('buy_cta_click',item,{source:sampleItemId?'free_sample':'catalog'});
     trackCommerceEvent('begin_checkout', item, {
@@ -686,6 +718,7 @@ const hasAccess = (itemId) =>
         .team4-book-price{font-size:27px;font-weight:900;display:block;margin:8px 0;color:#fff}
         .team4-card-actions{display:flex;flex-wrap:wrap;gap:8px}
         .team4-card-actions .library-conversion-cta,.team4-preview,.team4-direct-buy{display:inline-flex;justify-content:center;align-items:center;min-height:46px;padding:10px 12px!important;border-radius:9px!important;line-height:1.3;font-size:13px!important;font-weight:800;white-space:normal;cursor:pointer;width:auto!important}
+        .library-conversion-cta:disabled{opacity:.5;cursor:not-allowed}.library-reader .library-book-body p{white-space:pre-line}
         .team4-preview{border:1px solid #9b9ba0;color:#fff;background:transparent}
         .team4-direct-buy{background:#dc2029!important;color:#fff!important;border:0!important}
         .team4-preview-actions{display:flex;gap:8px;align-items:center}
@@ -792,6 +825,22 @@ const hasAccess = (itemId) =>
           h('div', { className: 'library-conversion-benefit' }, h('b', null, '★'), h('span', null, 'აზროვნების ცვლილება')),
           h('div', { className: 'library-conversion-benefit' }, h('b', null, '₾'), h('span', null, 'შემოსავლის ზრდა'))
         )
+      ),
+      h('section',{className:'library-conversion-hero',id:'one-step-toward-darkness',style:{order:requestedBook==='one-step-toward-darkness'?-2:2,gridColumn:'1 / -1'},'aria-label':'ერთი ნაბიჯი სიბნელისკენ'},
+        h('div',{className:'library-conversion-grid'},
+          h('div',{className:'library-conversion-copy'},
+            h('p',{className:'library-conversion-kicker'},'ახალი დეტექტიური რომანი'),
+            h('h1',{className:'library-conversion-title'},'ერთი ნაბიჯი',h('em',null,'სიბნელისკენ')),
+            h('p',{className:'library-conversion-subtitle'},'ლევანის ისტორია — ერთი გადაწყვეტილება, რომელიც ყველაფერს ცვლის. ბრძოლა სიმართლისთვის, როდესაც სამართლიანობა გამოცდის წინაშე დგას.'),
+            h('strong',{className:'team4-book-price'},'15.00 ₾'),
+            h('div',{className:'team4-card-actions'},
+              h('button',{type:'button',className:'library-conversion-cta',disabled:!darknessAvailable,onClick:()=>beginPurchase(catalog.find(x=>x.id==='one-step-toward-darkness'))},!darknessAvailable?'მალე გაყიდვაში':user&&hasAccess('one-step-toward-darkness')?'წაკითხვა':'შეიძინე ახლა'),
+              h('button',{type:'button',className:'team4-preview',onClick:()=>setSampleItemId('one-step-toward-darkness')},'წაიკითხე უფასოდ')
+            ),
+            h('p',{className:'library-conversion-note'},'ციფრული წიგნი · 295 გვერდი · ლაშა ხურციძე')
+          ),
+          h('div',{className:'library-conversion-cover-wrap'},h('img',{className:'library-conversion-cover',src:'/assets/darkness-cover.webp',alt:'ერთი ნაბიჯი სიბნელისკენ'}))
+        )
       )
       ),
       user
@@ -833,7 +882,8 @@ selectedBookHasAccess
         },
         '← ყველა წიგნი'
       ),
-      h(ProtectedReader, {
+      h(selectedItem.privateReader ? PasswordReader : ProtectedReader, {
+        key:selectedItem.id,
         user,
         item: selectedItem,
       })
@@ -846,7 +896,7 @@ selectedBookHasAccess
                     'div',
                     { className: 'library-books-panel' },
 
-                    catalog.filter((item) => !['i-am-the-answer','why-others-get-rich'].includes(item.id)).map((item) => {
+                    catalog.filter((item) => !['i-am-the-answer','why-others-get-rich','one-step-toward-darkness'].includes(item.id)).map((item) => {
                       const itemHasAccess =
                         item.type === 'book' &&
                         hasAccess(item.id);
@@ -966,7 +1016,7 @@ selectedBookHasAccess
         'div',
         { className: 'library-books-panel' },
 
-        catalog.filter((item) => !['i-am-the-answer','why-others-get-rich'].includes(item.id)).map((item) =>
+        catalog.filter((item) => !['i-am-the-answer','why-others-get-rich','one-step-toward-darkness'].includes(item.id)).map((item) =>
           h(
             'article',
             {
@@ -1040,6 +1090,7 @@ selectedBookHasAccess
     sampleItem &&
       h(SampleReader, {
         item: sampleItem,
+        purchaseAvailable:!sampleItem.privateReader||darknessAvailable,
         onClose: () => setSampleItemId(''),
         onContinue: () => beginPurchase(sampleItem),
       }),
