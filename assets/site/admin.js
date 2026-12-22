@@ -469,7 +469,7 @@ const renderPurchasesManager = () => {
   const drawRows = (orders = []) => {
     tbody.innerHTML = '';
     if (!orders.length) {
-      tbody.append(el('tr', {}, [el('td', { colspan: '11', text: 'No manual payment orders yet.' })]));
+      tbody.append(el('tr', {}, [el('td', { colspan: '12', text: 'No manual payment orders yet.' })]));
       return;
     }
 
@@ -514,10 +514,11 @@ const renderPurchasesManager = () => {
           el('td', { text: order.lastName || '-' }),
           el('td', { text: order.email || '-' }),
           el('td', { text: order.phone || '-' }),
-          el('td', { text: `${order.amount || '14.90'} ${order.currency || 'GEL'}` }),
+          el('td', { text: order.itemTitle || '-' }),
+          el('td', { text: `${Number(order.amount).toFixed(2)} ${order.currency || 'GEL'}` }),
           el('td', { text: order.paymentCode || '-' }),
           el('td', {}, [receiptCell]),
-          el('td', { text: order.status || '-' }),
+          el('td', { text: order.status === 'Pending' && order.accessRequestedAt ? '⚠ წვდომის მოთხოვნა — ' + new Date(order.accessRequestedAt).toLocaleString() : order.status || '-' }),
           el('td', { text: order.createdAt ? new Date(order.createdAt).toLocaleString() : '-' }),
           el('td', {}, [el('div', { className: 'admin-order-actions' }, [approveButton, rejectButton])]),
         ])
@@ -541,7 +542,7 @@ const renderPurchasesManager = () => {
     el('h2', { className: 'admin-section-title', text: 'Manual Payment Orders' }),
     el('p', {
       className: 'admin-muted',
-      text: 'Approve or reject uploaded bank transfer receipts. Approved orders unlock the online book in the customer cabinet.',
+      text: 'Check the bank transfer before approving an access request. Requested orders appear first. Approved orders unlock the online book in the customer cabinet.',
     }),
     status,
     el('button', { className: 'admin-btn admin-btn-dark admin-btn-small', type: 'button', text: 'Refresh Orders', onClick: loadOrders }),
@@ -554,6 +555,7 @@ const renderPurchasesManager = () => {
             el('th', { text: 'Last Name' }),
             el('th', { text: 'Email' }),
             el('th', { text: 'Phone' }),
+            el('th', { text: 'Book' }),
             el('th', { text: 'Amount' }),
             el('th', { text: 'Payment Code' }),
             el('th', { text: 'Receipt' }),
