@@ -22,6 +22,10 @@ const PRODUCTS = {
     amount: 50,
   },
 
+  'one-step-toward-darkness': {
+    id: 'one-step-toward-darkness', title: 'ერთი ნაბიჯი სიბნელისკენ', type: 'book', amount: 15,
+  },
+
   'book-bundle': {
     id: 'book-bundle',
     title: 'ორივე წიგნი ერთად',
@@ -143,6 +147,8 @@ const ensureSchema = async () => {
     )
   `;
   await sql`ALTER TABLE manual_orders ADD COLUMN IF NOT EXISTS receipt_data TEXT`;
+  await sql`ALTER TABLE manual_orders ADD COLUMN IF NOT EXISTS reader_salt TEXT, ADD COLUMN IF NOT EXISTS reader_hash TEXT`;
+  await sql`CREATE TABLE IF NOT EXISTS private_book_content (item_id TEXT PRIMARY KEY, encrypted_content TEXT NOT NULL)`;
   await sql`CREATE INDEX IF NOT EXISTS manual_orders_email_idx ON manual_orders (email)`;
 };
 
@@ -424,12 +430,21 @@ const firstName = String(body.firstName || 'მომხმარებელი
       sendJson(res, 400, { ok: false, message: 'შეიყვანე სწორი ელფოსტა.' });
       return;
     }
+    let readerSalt = null, readerHash = null;
+    if (requestedItemId === 'one-step-toward-darkness') {
+      const available = await sql`SELECT 1 FROM private_book_content WHERE item_id = ${requestedItemId}`;
+      if (!available.rows.length || !process.env.TEAM4_DARKNESS_BOOK_KEY) return sendJson(res, 503, {ok:false, message:'წიგნი ჯერ არ არის გასაყიდად აქტიური.'});
+      const password = String(body.readerPassword || '');
+      if (password.length < 8 || password.length > 128) return sendJson(res, 400, {ok:false, message:'კითხვის პაროლი უნდა შეიცავდეს 8–128 სიმბოლოს.'});
+      const record = createPasswordRecord(password);
+      readerSalt = record.salt; readerHash = record.hash;
+    }
     const paymentCode = await generatePaymentCode();
     const id = crypto.randomUUID();
     const result = await sql`
       INSERT INTO manual_orders (
         id, order_number, payment_code, first_name, last_name, email, phone, amount,
-        currency, item_id, item_title, item_type, status
+        currency, item_id, item_title, item_type, status, reader_salt, reader_hash
       )
 VALUES (
   ${id},
@@ -444,7 +459,8 @@ VALUES (
   ${product.id},
   ${product.title},
   ${product.type},
-  'Pending'
+  'Pending',
+  ${readerSalt}, ${readerHash}
 )
       RETURNING *
     `;
@@ -568,10 +584,53 @@ sendJson(res, 200, {
 });
 };
 
+const DARKNESS_ID = 'one-step-toward-darkness';
+const decryptDarkness = (encrypted) => {
+  const key = Buffer.from(process.env.TEAM4_DARKNESS_BOOK_KEY || '', 'hex');
+  if (key.length !== 32) throw new Error('Book storage is not configured.');
+  const obj = JSON.parse(encrypted);
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(obj.iv,'base64'));
+  decipher.setAuthTag(Buffer.from(obj.tag,'base64'));
+  const compressed = Buffer.concat([decipher.update(Buffer.from(obj.data,'base64')), decipher.final()]);
+  const blocks = JSON.parse(require('zlib').gunzipSync(compressed).toString('utf8'));
+  if (!Array.isArray(blocks) || blocks.length < 1000 || blocks.some(b=>b.type !== 'paragraph' || typeof b.text !== 'string')) throw new Error('Invalid book data.');
+  return blocks;
+};
+const handleDarkness = async (req,res,pathname) => {
+  if (pathname === '/api/library/darkness-availability') {
+    await ensureSchema();
+    const found = await sql`SELECT 1 FROM private_book_content WHERE item_id = ${DARKNESS_ID}`;
+    return sendJson(res,200,{ok:true,available:!!(found.rows.length && process.env.TEAM4_DARKNESS_BOOK_KEY)});
+  }
+  if (req.method !== 'POST') return sendJson(res,405,{ok:false,message:'Method not allowed.'});
+  if (pathname === '/api/admin/darkness-upload') {
+    if (!requireSession(req,res)) return;
+    const encrypted = String(req.body?.encrypted || '');
+    if (encrypted.length > 300000 || !encrypted.length) return sendJson(res,400,{ok:false,message:'Invalid file.'});
+    let blocks;
+    try { blocks=decryptDarkness(encrypted); } catch {return sendJson(res,400,{ok:false,message:'წიგნის ფაილი ვერ გაიხსნა.'});}
+    await ensureSchema();
+    await sql`INSERT INTO private_book_content (item_id, encrypted_content) VALUES (${DARKNESS_ID},${encrypted}) ON CONFLICT (item_id) DO UPDATE SET encrypted_content=EXCLUDED.encrypted_content`;
+    return sendJson(res,200,{ok:true,paragraphs:blocks.length});
+  }
+  const email=normalizeEmail(req.body?.email);
+  const password=String(req.body?.password || '');
+  if (!email || password.length<8 || password.length>128) return sendJson(res,403,{ok:false,message:'ელფოსტა ან კითხვის პაროლი არასწორია.'});
+  await ensureSchema();
+  const approved=await sql`SELECT reader_salt, reader_hash FROM manual_orders WHERE email=${email} AND item_id=${DARKNESS_ID} AND status='Approved' AND reader_hash IS NOT NULL LIMIT 20`;
+  if (!approved.rows.some(row=>verifyPassword(password,{salt:row.reader_salt,hash:row.reader_hash,iterations:120000,digest:'sha512'}))) return sendJson(res,403,{ok:false,message:'შეძენა ჯერ არ არის დადასტურებული ან პაროლი არასწორია.'});
+  const stored=await sql`SELECT encrypted_content FROM private_book_content WHERE item_id=${DARKNESS_ID}`;
+  if (!stored.rows.length) return sendJson(res,503,{ok:false,message:'წიგნის ტექსტი ჯერ არ არის ხელმისაწვდომი.'});
+  return sendJson(res,200,{ok:true,blocks:decryptDarkness(stored.rows[0].encrypted_content)});
+};
+
 module.exports = async function handler(req, res) {
   try {
     const requestUrl = new URL(req.url, `https://${req.headers.host || 'localhost'}`);
     const pathname = requestUrl.pathname;
+    if (['/api/admin/darkness-upload','/api/library/darkness-availability','/api/library/darkness-reader'].includes(pathname)) {
+      await handleDarkness(req,res,pathname); return;
+    }
     if (pathname.startsWith('/api/admin/')) {
       await handleAdminApi(req, res, pathname);
       return;
