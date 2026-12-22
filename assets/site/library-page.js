@@ -165,7 +165,6 @@
 
   function LibraryLogin({ onLogin, item }) {
     const [email, setEmail] = React.useState('');
-    const [readerPassword,setReaderPassword]=React.useState('');
     const formStarted = React.useRef(false);
     const [message, setMessage] = React.useState('');
     const [isSubmitting, setIsSubmitting] = React.useState(false);
@@ -193,7 +192,6 @@
           await window.Team4Library.createManualOrder({
             email: result.user.email,
             itemId: item.id,
-            ...(item.privateReader?{readerPassword}:{}),
           });
           trackCommerceEvent('order_created', item, {
             payment_method: 'bank_transfer',
@@ -226,8 +224,6 @@
         autoComplete: 'email',
         required: true,
       }),
-      item?.privateReader && h('input',{className:'library-input',type:'password',minLength:8,maxLength:128,required:true,placeholder:'კითხვის პაროლი (მინ. 8 სიმბოლო)',autoComplete:'new-password','aria-label':'კითხვის პაროლი',value:readerPassword,onChange:e=>setReaderPassword(e.target.value)}),
-      item?.privateReader && h('small',null,'დაიმახსოვრე პაროლი — დადასტურების შემდეგ ამით გახსნი წიგნს.'),
       h(
         'button',
         {
@@ -245,7 +241,6 @@
     const [form] = React.useState({
       email: user?.email || '',
     });
-    const [readerPassword,setReaderPassword]=React.useState('');
     const [createdOrder, setCreatedOrder] = React.useState(null);
     const [bankDetails, setBankDetails] = React.useState(null);
     const [status, setStatus] = React.useState(null);
@@ -289,7 +284,6 @@
         const result = await window.Team4Library.createManualOrder({
   ...form,
   itemId: item.id,
-  ...(item.privateReader?{readerPassword}:{}),
 });
         setCreatedOrder(result.order);
         setBankDetails(result.bankDetails);
@@ -347,8 +341,6 @@
             'aria-label': 'ელფოსტა',
             value: form.email,
           }),
-          item.privateReader && h('input',{className:'library-input',type:'password',minLength:8,maxLength:128,required:true,placeholder:'კითხვის პაროლი (მინ. 8 სიმბოლო)',autoComplete:'new-password','aria-label':'კითხვის პაროლი',value:readerPassword,onChange:e=>setReaderPassword(e.target.value)}),
-          item.privateReader && h('small',null,'დაიმახსოვრე პაროლი — დადასტურების შემდეგ ამით გახსნი წიგნს.'),
           h(
   'button',
   {
@@ -409,22 +401,18 @@
     );
   }
 
-  function PasswordReader({user,item}) {
-    const [password,setPassword]=React.useState('');
+  function PrivateReader({user,item}) {
     const [blocks,setBlocks]=React.useState(null);
     const [error,setError]=React.useState('');
-    const [busy,setBusy]=React.useState(false);
+    React.useEffect(()=>{
+      let active=true;
+      fetch('/api/library/entitlements?mode=darkness-reader',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:user.email})})
+        .then(async response=>{const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.message||'წიგნი ვერ გაიხსნა.');if(active)setBlocks(result.blocks)})
+        .catch(e=>{if(active)setError(e.message)});
+      return()=>{active=false};
+    },[user.email,item.id]);
     if(blocks) return h(ProtectedReader,{user,item:{...item,blocks}});
-    const submit=async e=>{
-      e.preventDefault();setBusy(true);setError('');
-      try{
-        const response=await fetch('/api/library/darkness-reader',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:user.email,password})});
-        const result=await response.json();
-        if(!response.ok||!result.ok)throw new Error(result.message||'წიგნი ვერ გაიხსნა.');
-        setPassword('');setBlocks(result.blocks);
-      }catch(e){setError(e.message)}finally{setBusy(false)}
-    };
-    return h('form',{className:'library-login-panel',onSubmit:submit},h('h2',null,item.title),h('p',null,'შეიყვანე შეძენის დროს არჩეული კითხვის პაროლი.'),h('input',{className:'library-input',type:'password',required:true,minLength:8,maxLength:128,autoComplete:'current-password','aria-label':'კითხვის პაროლი',value:password,onChange:e=>setPassword(e.target.value)}),h('button',{className:'library-action library-action-primary',type:'submit',disabled:busy},busy?'იტვირთება...':'გახსენი წიგნი'),error&&h('p',{className:'library-error'},error));
+    return h('div',{className:'library-login-panel'},h('h2',null,item.title),h('p',null,error||'იტვირთება...'));
   }
 
   function ProtectedReader({ user, item }) {
@@ -533,7 +521,7 @@
    const [showLogin, setShowLogin] = React.useState(false);
   const [sampleItemId, setSampleItemId] = React.useState('');
   const [darknessAvailable,setDarknessAvailable]=React.useState(false);
-  React.useEffect(()=>{let active=true;fetch('/api/library/darkness-availability').then(r=>r.json()).then(r=>{if(active)setDarknessAvailable(r.available===true)}).catch(()=>{});return()=>{active=false}},[]);
+  React.useEffect(()=>{let active=true;fetch('/api/library/entitlements?mode=darkness-availability').then(r=>r.json()).then(r=>{if(active)setDarknessAvailable(r.available===true)}).catch(()=>{});return()=>{active=false}},[]);
 
   React.useEffect(() => {
     window.dataLayer = window.dataLayer || [];
@@ -882,7 +870,7 @@ selectedBookHasAccess
         },
         '← ყველა წიგნი'
       ),
-      h(selectedItem.privateReader ? PasswordReader : ProtectedReader, {
+      h(selectedItem.privateReader ? PrivateReader : ProtectedReader, {
         key:selectedItem.id,
         user,
         item: selectedItem,
